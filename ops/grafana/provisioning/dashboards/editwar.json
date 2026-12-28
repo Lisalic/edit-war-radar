@@ -1,0 +1,209 @@
+{
+ "title": "Wikipedia Edit-War Radar",
+ "uid": "wiki-editwar-radar",
+ "schemaVersion": 39,
+ "version": 2,
+ "refresh": "10s",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Articles flagged, last 24 h",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT countDistinct(alertId) AS episodes FROM editwar.alerts WHERE triggerTs > now() - INTERVAL 24 HOUR",
+     "format": 1,
+     "queryType": "table"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Undos seen, last 24 h",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT countDistinct((wiki, revId)) AS undos FROM editwar.reverts WHERE ts > now() - INTERVAL 24 HOUR",
+     "format": 1,
+     "queryType": "table"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Undo made to undo detected, median",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT median(dateDiff('millisecond', ts, detectedMs)) AS ms FROM editwar.reverts WHERE ts > now() - INTERVAL 1 HOUR AND ingestMs > ts - INTERVAL 1 MINUTE",
+     "format": 1,
+     "queryType": "table"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Received to stored, 95th percentile",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT quantile(0.95)(dateDiff('millisecond', ingestMs, insertedAt)) AS ms FROM editwar.reverts WHERE ts > now() - INTERVAL 1 HOUR",
+     "format": 1,
+     "queryType": "table"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Undos per minute",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 7
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfMinute(ts) AS time, countDistinct((wiki, revId)) AS undos FROM editwar.reverts WHERE $__timeFilter(ts) GROUP BY time ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "Latest flagged articles (signals to review, not findings)",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "editwar-clickhouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 24,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "editwar-clickhouse"
+     },
+     "editorType": "sql",
+     "rawSql": "SELECT wiki, title, rule, max(revertCount) AS undos, arrayStringConcat(any(users), ', ') AS editors, max(triggerTs) AS latest, any(pageUrl) AS history FROM editwar.alerts GROUP BY alertId, wiki, title, rule ORDER BY latest DESC LIMIT 50",
+     "format": 1,
+     "queryType": "table"
+    }
+   ]
+  }
+ ]
+}

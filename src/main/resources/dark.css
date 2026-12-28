@@ -1,0 +1,5 @@
+/* The dark theme: only tokens, laid over radar.css. Neutral greys, no blue. */
+.root { -canvas:#09090b; -chrome:#111113; -surface:#161618; -recess:#1c1c1f; -over:#27272a; -line:rgba(255,255,255,0.08); -hair:rgba(255,255,255,0.05); -edge:rgba(255,255,255,0.14);
+  -ink:#fafafa; -second:#a1a1aa; -muted:#71717a; -cta:#fafafa; -cta-ink:#09090b; -live:#22c55e; -warm:#d97706; -a:#3b82f6; -b:#f97316; -other:#71717a;
+  -track:rgba(255,255,255,0.06); -axis:rgba(255,255,255,0.2); -thumb:rgba(255,255,255,0.22); -thumb-over:rgba(255,255,255,0.38); -select:#3f3f46; -focus:rgba(250,250,250,0.6);
+  -fx-base:#161618; -fx-background:#09090b; -fx-accent:#fafafa; }

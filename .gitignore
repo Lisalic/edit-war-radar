@@ -1,0 +1,19 @@
+# Built
+/target/
+/dist/
+/Edit-War Radar.app/
+/Edit-War Radar/
+__pycache__/
+
+# Made by running it
+/results/
+/state/
+/data/*
+!/data/README.md
+!/data/demo.jsonl
+
+# Local only
+/STATUS.md
+/Open Demo.command
+.DS_Store
+._*
