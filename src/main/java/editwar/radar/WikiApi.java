@@ -86,16 +86,17 @@ public class WikiApi {
         return changes(wiki, domain, "&rcdir=newer&rcstart=" + iso(fromMs) + "&rcend=" + iso(toMs), cont);
     }
 
-    /** The latest 50 revisions of one page, newest first. */
-    public List<RevRow> history(String wiki, String domain, long pageId) throws Exception {
-        JsonNode d = get(domain, REVISIONS + "&rvlimit=50&pageids=" + pageId);
+    /** The latest 50 revisions of one page, newest first, or up to 500 older ones from where an answer ended. */
+    public Page history(String wiki, String domain, long pageId, String cont) throws Exception {
+        JsonNode d = get(domain, REVISIONS + "&pageids=" + pageId
+                + (cont == null ? "&rvlimit=50" : "&rvlimit=500&rvcontinue=" + enc(cont)));
         List<RevRow> rows = new ArrayList<>();
         JsonNode p = d.path("query").path("pages").path(0);
         for (JsonNode r : p.path("revisions")) {
             rows.add(row(wiki, domain, pageId, p.path("title").asText(), p.path("ns").asInt(), r,
                     r.path("parentid").asLong(0)));
         }
-        return rows;
+        return new Page(rows, Json.text(d, "continue", "rvcontinue"));
     }
 
     /** The newest revision of up to {@link #MAX_PAGES} pages in one request. */

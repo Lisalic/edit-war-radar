@@ -36,6 +36,7 @@ import java.time.Duration;
  *                         └──────────────► merge ─ AlertDeduper ─► wiki.alerts
  */
 public final class EditWarTopology {
+    static final String PAIR_WINDOWS = "pair-windows", REVERTER_WINDOWS = "rr-windows";
     public static final Serde<RevertEvent> REVERT = Json.serde(RevertEvent.class);
     private static final Serde<WindowAgg> AGG = Json.serde(WindowAgg.class);
     public static final Serde<Alert> ALERT = Json.serde(Alert.class);
@@ -85,7 +86,7 @@ public final class EditWarTopology {
                 .groupByKey(Grouped.with("pair", S, REVERT))
                 .windowedBy(SlidingWindows.ofTimeDifferenceAndGrace(cfg.pairWindow(), cfg.grace()))
                 .aggregate(WindowAgg::new, (k, r, agg) -> agg.addPair(r),
-                        windowAgg("pair-windows", cfg.pairWindow(), cfg))
+                        windowAgg(PAIR_WINDOWS, cfg.pairWindow(), cfg))
                 .toStream()
                 .filter((wk, agg) -> agg != null && agg.isMutualWar(cfg.pairMinReverts()))
                 .map((wk, agg) -> alert(Alert.MUTUAL_REVERT, wk, agg));
@@ -95,7 +96,7 @@ public final class EditWarTopology {
                 .groupByKey(Grouped.with("reverter", S, REVERT))
                 .windowedBy(SlidingWindows.ofTimeDifferenceAndGrace(cfg.rrWindow(), cfg.grace()))
                 .aggregate(WindowAgg::new, (k, r, agg) -> agg.addReverter(r),
-                        windowAgg("rr-windows", cfg.rrWindow(), cfg))
+                        windowAgg(REVERTER_WINDOWS, cfg.rrWindow(), cfg))
                 .toStream()
                 .filter((wk, agg) -> agg != null && agg.count >= cfg.rrMinReverts())
                 .map((wk, agg) -> alert(Alert.THREE_REVERT, wk, agg));

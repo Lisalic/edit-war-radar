@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WordsTest {
@@ -26,6 +27,13 @@ class WordsTest {
     }
 
     @Test
+    void findsHebrewAndArabicAnywhere() {
+        for (String t : new String[] {"פריז (סרט)", "Film (סרט)", "باريس"}) assertTrue(Words.hasRightToLeft(t), t);
+        for (String t : new String[] {"Film (film)", "Маяк", "紙の月", "", null}) assertFalse(Words.hasRightToLeft(t), t);
+        assertEquals("\u202a\u202bכותב\u202c vs Reader\u202c", Words.leftToRight(Words.directed("כותב") + " vs Reader"));
+    }
+
+    @Test
     void plainWords() {
         assertEquals("Undid revision 5 by Ann (talk)", Words.summary(
                 "Undid revision [[Special:Diff/5|5]] by [[Special:Contributions/Ann|Ann]] ([[User talk:Ann|talk]])"));
@@ -33,5 +41,14 @@ class WordsTest {
         assertEquals("Turkish", Words.language("tr.wikipedia.org"));
         assertEquals("2 hours 5 min", Words.span(125 * 60_000));
         assertEquals("https://en.wikipedia.org/w/index.php?diff=9&oldid=prev", Words.diffUrl("en.wikipedia.org", 9));
+    }
+
+    @Test
+    void onlyTextThatStartsFromTheRightIsMarkedSo() {
+        for (String s : new String[] {"Lantern Bridge (film)", "Маяк", "紙の月", "1984", "", "Film (סרט)"}) assertEquals(s, Words.directed(s));
+        for (String s : new String[] {"פריז (סרט)", "باريس (فيلم)", "2026 פריז"}) {
+            assertEquals("\u202b" + s + "\u202c", Words.directed(s));
+            assertEquals(Words.directed(s), Words.directed(Words.directed(s)));
+        }
     }
 }

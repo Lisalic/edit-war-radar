@@ -14,6 +14,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Collectors;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -141,6 +142,23 @@ class RecordingsTest {
         Path f = Files.writeString(tmp.resolve("indented.jsonl"), "  " + demo().lines().findFirst().orElseThrow() + "\n");
         try (StreamFiles.Reader lines = StreamFiles.read(List.of(f))) {
             assertEquals(lines.hasNext(), Recordings.check(f).ok());
+        }
+    }
+
+    @Test
+    void aSmallGzipKeepsTheEditsBeforeTheCut(@TempDir Path tmp) throws Exception {
+        byte[] all = gz(long_().lines().limit(100).collect(Collectors.joining("\n", "", "\n")));
+        for (int percent : new int[] {50, 80}) {
+            Path f = Files.write(tmp.resolve("small" + percent + ".jsonl.gz"), Arrays.copyOf(all, all.length * percent / 100));
+            Recordings.Check c = Recordings.check(f);
+            assertTrue(c.ok(), c.message());
+            assertTrue(c.edits() > 100 * percent / 200 && c.edits() < 100, "edits " + c.edits());
+            assertEquals("“" + f.getFileName() + "” is cut off", c.message());
+            int replayed = 0;
+            try (StreamFiles.Reader lines = StreamFiles.read(List.of(f))) {
+                for (; lines.hasNext(); lines.next()) replayed++;
+            }
+            assertTrue(replayed >= c.edits() && replayed <= c.edits() + 1, "replay reads " + replayed + " of " + c.edits());
         }
     }
 }

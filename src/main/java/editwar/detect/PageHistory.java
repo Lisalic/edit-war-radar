@@ -129,7 +129,7 @@ public class PageHistory {
                 source = "sha1";
                 exact = true;
                 for (Rev p : revs) {
-                    if (p.id > target.id && p.id < r.id && p.user != null) reverted.add(p.user);
+                    if (p.id > target.id && p.id < r.id && p.user != null && !sameTextAsParent(p)) reverted.add(p.user);
                 }
             }
         }
@@ -155,6 +155,12 @@ public class PageHistory {
                     method, source, exact, e.ingestMs(), nowMs));
         }
         return out;
+    }
+
+    /** Protecting or moving a page leaves a revision that changes nothing, so there is nothing of it to undo. */
+    private boolean sameTextAsParent(Rev r) {
+        Rev parent = find(r.parent);
+        return parent != null && r.sha1 != null && r.sha1.equals(parent.sha1);
     }
 
     String undoneUser(String comment) {

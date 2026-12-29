@@ -106,4 +106,4 @@ Dark mode:
 
 ## License
 
-[MIT](LICENSE). The bundled fonts, Inter and JetBrains Mono, are licensed under the [SIL Open Font License](src/main/resources/fonts). This project is not affiliated with the Wikimedia Foundation.
+[MIT](LICENSE). The bundled fonts, Inter and JetBrains Mono, are licensed under the [SIL Open Font License](src/main/resources/fonts), and the Hebrew and Arabic letters used on Linux come from [DejaVu Sans](src/main/resources/fonts/DejaVu-LICENSE.txt). This project is not affiliated with the Wikimedia Foundation.

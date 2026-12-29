@@ -129,7 +129,7 @@ final class ArticleView extends VBox {
     private static Node bar(String from, String to, int undos, int max, String side) {
         Label who = label(from, "side-" + side);
         who.setMaxWidth(170);
-        Label target = label("undid " + to, "second");
+        Label target = label("undid " + Words.directed(to), "second");
         target.setMinWidth(0);
         HBox names = new HBox(5, who, target);
         names.setPrefWidth(300);
@@ -214,7 +214,8 @@ final class ArticleView extends VBox {
         return l;
     }
 
-    private static Node summary(String s) {
+    private static Node summary(String text) {
+        String s = Words.directed(text);
         TextFlow flow = new TextFlow();
         Matcher m = REVISION.matcher(s);
         int at = 0;
@@ -229,6 +230,7 @@ final class ArticleView extends VBox {
     private static Text text(String s, String css) {
         Text t = new Text(s);
         t.getStyleClass().addAll("text", css);
+        Ui.oneFont(t, s);
         return t;
     }
 }

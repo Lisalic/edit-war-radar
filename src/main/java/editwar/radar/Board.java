@@ -99,6 +99,27 @@ public final class Board {
         return true;
     }
 
+    /**
+     * What the full history says about one revision: whom it undid, or that it undid nobody. Returns false if nobody
+     * is named here who is not in it; otherwise the page's alerts are gone too, and its reverts have to be counted anew.
+     */
+    boolean correct(String key, long revId, List<RevertEvent> right) {
+        Page p = pages.get(key);
+        List<RevertEvent> known = p == null ? null : p.reverts.get(revId);
+        if (known == null || !known.removeIf(k -> right.stream().noneMatch(r -> r.reverted().equals(k.reverted())))) return false;
+        if (known.isEmpty()) p.reverts.remove(revId);
+        if (p.reverts.isEmpty()) pages.remove(key);
+        p.alerts.clear();
+        p.card = null;
+        return true;
+    }
+
+    /** The reverts of one page in time order. */
+    List<RevertEvent> reverts(String key) {
+        Page p = pages.get(key);
+        return p == null ? List.of() : p.reverts.values().stream().flatMap(List::stream).sorted(BY_TIME).toList();
+    }
+
     public void addSummary(String key, long revId, String summary) {
         Page p = pages.get(key);
         if (p != null && summary != null && !summary.isBlank()) {

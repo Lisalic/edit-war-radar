@@ -19,6 +19,9 @@ final class Words {
     private static final Pattern PIPED = Pattern.compile("\\[\\[[^\\]|]*\\|([^\\]]*)\\]\\]");
     private static final Pattern PLAIN = Pattern.compile("\\[\\[:?([^\\]|]*)\\]\\]");
 
+    /** Unicode's marks for text embedded in a line that may run the other way. */
+    private static final String LTR = "\u202a", RTL = "\u202b", END = "\u202c";
+
     private Words() {}
 
     static String language(String domain) {
@@ -49,11 +52,34 @@ final class Words {
         return n == 1 ? "once" : n == 2 ? "twice" : n + " times";
     }
 
+    /** Hebrew and Arabic text marked as running from right to left, also inside an English line. */
+    static String directed(String s) {
+        for (int i = 0; s != null && i < s.length(); i += Character.charCount(s.codePointAt(i))) {
+            switch (Character.getDirectionality(s.codePointAt(i))) {
+                case Character.DIRECTIONALITY_LEFT_TO_RIGHT, Character.DIRECTIONALITY_LEFT_TO_RIGHT_EMBEDDING,
+                     Character.DIRECTIONALITY_RIGHT_TO_LEFT_EMBEDDING -> { return s; }
+                case Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> {
+                    return RTL + s + END;
+                }
+                default -> { }
+            }
+        }
+        return s;
+    }
+
+    static boolean hasRightToLeft(String s) {
+        return s != null && s.codePoints().anyMatch(c -> Character.getDirectionality(c) == Character.DIRECTIONALITY_RIGHT_TO_LEFT
+                || Character.getDirectionality(c) == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC);
+    }
+
+    /** An English line that may begin with a Hebrew or Arabic name. */
+    static String leftToRight(String s) { return s.startsWith(RTL) ? LTR + s + END : s; }
+
     /** Short line under a title in the list. */
     static String who(Board.Card c) {
-        if (c.mutual()) return c.userA() + " vs " + c.userB();
+        if (c.mutual()) return leftToRight(directed(c.userA()) + " vs " + directed(c.userB()));
         int n = c.others().size();
-        return c.userA() + " undoing " + (n == 1 ? c.others().get(0) : n + " editors");
+        return leftToRight(directed(c.userA()) + " undoing " + (n == 1 ? directed(c.others().get(0)) : n + " editors"));
     }
 
     /** How many undos the main dispute has, and over how long. */

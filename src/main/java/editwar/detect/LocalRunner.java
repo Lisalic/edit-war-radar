@@ -12,7 +12,10 @@ import org.apache.kafka.streams.StreamsConfig;
 import org.apache.kafka.streams.TestInputTopic;
 import org.apache.kafka.streams.TestOutputTopic;
 import org.apache.kafka.streams.TopologyTestDriver;
+import org.apache.kafka.streams.kstream.Windowed;
 import org.apache.kafka.streams.state.KeyValueStore;
+import org.apache.kafka.streams.state.ValueAndTimestamp;
+import org.apache.kafka.streams.state.WindowStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -154,6 +157,28 @@ public final class LocalRunner implements AutoCloseable {
     public void restoreRevert(RevertEvent r) {
         restoreIn.pipeInput(r.pageKey(), r, r.ts());
         drain();
+    }
+
+    /** Takes everything the window rules have counted for one page out again. */
+    public void forgetReverts(String pageKey) {
+        for (String name : List.of(EditWarTopology.PAIR_WINDOWS, EditWarTopology.REVERTER_WINDOWS)) {
+            WindowStore<String, ValueAndTimestamp<WindowAgg>> windows = driver.getTimestampedWindowStore(name);
+            List<Windowed<String>> old = new ArrayList<>();
+            try (var all = windows.all()) {
+                all.forEachRemaining(e -> {
+                    if (e.key.key().startsWith(pageKey + "|")) old.add(e.key);
+                });
+            }
+            for (Windowed<String> w : old) windows.put(w.key(), null, w.window().start());
+        }
+        KeyValueStore<String, AlertDeduper.State> episodes = driver.getKeyValueStore(AlertDeduper.STORE);
+        List<String> old = new ArrayList<>();
+        try (var all = episodes.all()) {
+            all.forEachRemaining(e -> {
+                if (e.key.substring(e.key.indexOf('|') + 1).startsWith(pageKey + "|")) old.add(e.key);
+            });
+        }
+        old.forEach(episodes::delete);
     }
 
     public Stats run(Iterator<StreamFiles.Line> lines, long limit) {

@@ -1,5 +1,6 @@
 package editwar.desktop;
 
+import editwar.radar.Board.Act;
 import editwar.radar.Board.Card;
 import editwar.radar.Board.Status;
 import editwar.radar.Radar.Snapshot;
@@ -25,14 +26,13 @@ final class Sections {
     static List<Object> arrange(Snapshot s, Settings settings, String query, boolean recording) {
         String wanted = query.trim().toLowerCase(Locale.ROOT);
         List<Card> followed = new ArrayList<>(), now = new ArrayList<>(), warm = new ArrayList<>(), earlier = new ArrayList<>();
-        for (Card c : s.cards()) {
+        for (Card c : listable(s, settings, recording)) {
             boolean follow = !recording && settings.followed.contains(c.key());
-            if (settings.hidden.contains(c.key()) || !follow && c.ns() != 0) continue;
             if (!settings.language.isEmpty() && !c.language().equals(settings.language)) continue;
             if (!wanted.isEmpty() && !searchable(c).contains(wanted)) continue;
             if (follow) followed.add(c);
             else if (c.status() == Status.WAR) (active(c, s.now()) ? now : earlier).add(c);
-            else if (s.now() - c.lastTs() <= WARM_MS) warm.add(c);
+            else warm.add(c);
         }
         List<Object> out = new ArrayList<>();
         add(out, new Heading("Following", "cool"), followed);
@@ -42,12 +42,22 @@ final class Sections {
         return out;
     }
 
+    /** The articles the list has a place for, in any language and before searching. */
+    static List<Card> listable(Snapshot s, Settings settings, boolean recording) {
+        return s.cards().stream().filter(c -> !settings.hidden.contains(c.key())).filter(c ->
+                !recording && settings.followed.contains(c.key())
+                || c.ns() == 0 && (c.status() == Status.WAR || s.now() - c.lastTs() <= WARM_MS)).toList();
+    }
+
     static List<Card> cards(List<Object> rows) {
         return rows.stream().filter(Card.class::isInstance).map(Card.class::cast).toList();
     }
 
+    /** The title and everybody who undid somebody or was undone. */
     private static String searchable(Card c) {
-        return (c.title() + " " + c.userA() + " " + c.userB() + " " + String.join(" ", c.others())).toLowerCase(Locale.ROOT);
+        StringBuilder s = new StringBuilder(c.title());
+        for (Act a : c.acts()) s.append('\n').append(a.reverter()).append('\n').append(String.join("\n", a.reverted()));
+        return s.toString().toLowerCase(Locale.ROOT);
     }
 
     private static void add(List<Object> out, Heading heading, List<Card> cards) {

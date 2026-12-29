@@ -184,4 +184,11 @@ class ListExportTest {
         assertTrue(o.ok(), o.message());
         assertEquals("bad ? name", parse(f).get(2).get(5));
     }
+
+    @Test
+    void aNameTypedWithoutAnEndingBecomesACsvFile() {
+        assertEquals(Path.of("a", "my-list.csv"), ListExport.named(Path.of("a", "my-list")));
+        assertEquals(Path.of("a", "v1.2.csv"), ListExport.named(Path.of("a", "v1.2")));
+        assertEquals(Path.of("a", "My.CSV"), ListExport.named(Path.of("a", "My.CSV")));
+    }
 }
