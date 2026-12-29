@@ -1,5 +1,6 @@
 package editwar.desktop;
 
+import editwar.AppFolders;
 import editwar.Json;
 import editwar.model.Alert;
 import editwar.radar.Board.Card;
@@ -17,10 +18,12 @@ import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -40,11 +43,13 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.stage.FileChooser;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +57,9 @@ import java.util.function.Consumer;
 
 /** The desktop window. It opens straight into the live view; recordings are a separate, labelled mode. */
 public class EditWarApp extends Application {
+    private static final double WIDTH = 1220, HEIGHT = 800;
+    /** Room for what the system draws around the window. */
+    private static final double TITLE_BAR = 40, BORDER = 8;
     private static final double SIDEBAR = 320, COLUMN = 780;
     private static final int LIGHT_FRAME = 0xf4f4f5, DARK_FRAME = 0x111113;
     /** How long a newly opened view goes on showing the most current article by itself. */
@@ -92,17 +100,30 @@ public class EditWarApp extends Application {
     private long seenSkips;
     private boolean skipping;
     private long refreshes;
+    private boolean titleBarPainted;
 
     @Override
     public void start(Stage primary) throws Exception {
         stage = primary;
         SelfCheck check = SelfCheck.requested(getParameters().getRaw(), this);
-        store = new Store(check == null ? stateDir() : check.stateDir());
-        if (!store.tryLock()) {
+        Path folder = check == null ? stateDir() : check.stateDir();
+        boolean alone;
+        try {
+            store = new Store(folder);
+            alone = store.tryLock();
+        } catch (IOException e) {
+            if (check != null) throw e;
+            System.err.println("Data folder cannot be used: " + e);
+            message(AlertType.ERROR, "Edit-War Radar cannot start, because it cannot write to its folder:\n" + folder).showAndWait();
+            Platform.exit();
+            return;
+        }
+        if (!alone) {
             message(AlertType.INFORMATION, "Edit-War Radar is already open.").showAndWait();
             Platform.exit();
             return;
         }
+        if (check == null) Launcher.startLog();
         // The rules are ours, not a setting: only the person's own choices are kept from the saved file.
         Settings saved = store.loadSettings();
         settings = new Settings();
@@ -114,20 +135,21 @@ public class EditWarApp extends Application {
         if (startsLive() && (check == null || check.needsLiveFeed())) live.start();
         snap = liveSnapshot();
 
-        for (String font : List.of("Inter", "InterMedium", "InterSemiBold", "JetBrainsMono")) {
+        for (String font : List.of("Inter", "InterMedium", "InterSemiBold", "JetBrainsMono", "RadarHebrewArabic")) {
             Font.loadFont(Ui.resource("/fonts/" + font + ".ttf"), 13);
         }
-        Scene scene = new Scene(frame(), 1220, 800);
+        Rectangle2D free = Screen.getPrimary().getVisualBounds();
+        Scene scene = new Scene(frame(), Math.min(WIDTH, free.getWidth() - 2 * BORDER), Math.min(HEIGHT, free.getHeight() - TITLE_BAR - BORDER));
         scene.addEventFilter(InputEvent.ANY, e -> lastInput = System.currentTimeMillis());
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::key);
         stage.setTitle("Edit-War Radar");
         stage.getIcons().add(new Image(Ui.resource("/app.png")));
-        stage.setMinWidth(900);
-        stage.setMinHeight(560);
+        stage.setMinWidth(Math.min(900, free.getWidth()));
+        stage.setMinHeight(Math.min(560, free.getHeight()));
         stage.setScene(scene);
         applyTheme();
         stage.show();
-        MacWindow.paint(settings.dark, frameColour());
+        paintTitleBar();
         stage.toFront();
         list.requestFocus();
         followTopUntil = System.currentTimeMillis() + FOLLOW_START_MS;
@@ -162,7 +184,7 @@ public class EditWarApp extends Application {
     // ------------------------------------------------------------------ frame
 
     private BorderPane frame() {
-        toolbar = new Toolbar(settings, () -> snap.cards(), new Toolbar.Actions() {
+        toolbar = new Toolbar(settings, () -> Sections.listable(snap, settings, replay != null), new Toolbar.Actions() {
             @Override public void retry() { live.retryNow(); }
             @Override public void filterChanged() { refreshList(true); }
             @Override public void languagePicked(String code) {
@@ -179,7 +201,7 @@ public class EditWarApp extends Application {
                 settings.dark = !settings.dark;
                 savePreferences();
                 applyTheme();
-                MacWindow.paint(settings.dark, frameColour());
+                paintTitleBar();
             }
         });
         Button back = Ui.primary("Back to live", this::backToLive);
@@ -238,6 +260,11 @@ public class EditWarApp extends Application {
         scene.setFill(Color.rgb(rgb >> 16, rgb >> 8 & 255, rgb & 255));
         scene.getStylesheets().setAll(settings.dark ? List.of(base, Ui.resource("/dark.css")) : List.of(base));
         Tint.DARK.set(settings.dark);
+    }
+
+    private void paintTitleBar() {
+        if (AppFolders.WINDOWS) titleBarPainted = WindowsTitleBar.paint(settings.dark, frameColour());
+        else titleBarPainted = MacWindow.paint(settings.dark, frameColour());
     }
 
     private int frameColour() { return settings.dark ? DARK_FRAME : LIGHT_FRAME; }
@@ -460,9 +487,14 @@ public class EditWarApp extends Application {
     private void exportList() {
         FileChooser chooser = new FileChooser();
         chooser.setInitialFileName(replay == null ? "edit-wars-live.csv" : "edit-wars-recording.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV files", "*.csv"));
         File picked = chooser.showSaveDialog(stage);
         if (picked == null) return;
-        ListExport.Outcome result = exportTo(picked.toPath());
+        Path file = ListExport.named(picked.toPath());
+        // The save window asked about the name as typed, not about the one with the ending.
+        if (!file.equals(picked.toPath()) && Files.exists(file) && message(AlertType.CONFIRMATION,
+                "“" + file.getFileName() + "” already exists. Replace it?").showAndWait().orElse(null) != ButtonType.OK) return;
+        ListExport.Outcome result = exportTo(file);
         message(result.ok() ? AlertType.INFORMATION : AlertType.ERROR, result.message()).show();
     }
 
@@ -482,9 +514,12 @@ public class EditWarApp extends Application {
         if (stage.getScene() == null) return dialog;        // before the window exists
         dialog.initOwner(stage);
         dialog.getDialogPane().getStylesheets().setAll(stage.getScene().getStylesheets());
-        dialog.setOnShown(e -> dialog.getDialogPane().lookupAll(".button").forEach(n -> {
-            if (n instanceof Button b) Tint.on(b, b.isDefaultButton() ? Tint.Role.PRIMARY : Tint.Role.CONTROL);
-        }));
+        dialog.setOnShown(e -> {
+            dialog.getDialogPane().lookupAll(".button").forEach(n -> {
+                if (n instanceof Button b) Tint.on(b, b.isDefaultButton() ? Tint.Role.PRIMARY : Tint.Role.CONTROL);
+            });
+            if (AppFolders.WINDOWS) paintTitleBar();
+        });
         return dialog;
     }
 
@@ -496,6 +531,8 @@ public class EditWarApp extends Application {
     Replay replay() { return replay; }
 
     Scene scene() { return stage.getScene(); }
+
+    boolean titleBarPainted() { return titleBarPainted; }
 
     void scrollArticle(double to) { articleScroll.setVvalue(to); }
 }

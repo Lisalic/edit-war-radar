@@ -3,6 +3,7 @@ package editwar.desktop;
 import com.fasterxml.jackson.databind.JsonNode;
 import editwar.Json;
 import editwar.detect.EventParser;
+import editwar.ingest.StreamFiles;
 import editwar.model.RevEvent;
 
 import java.io.EOFException;
@@ -16,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 
 /**
@@ -66,8 +66,8 @@ final class Recordings {
     private Check read(Path file, String name) throws IOException {
         boolean cut = false, damaged = false, cutLine = false;
         try (InputStream raw = Files.newInputStream(file);
-             Reader in = new InputStreamReader(file.toString().endsWith(".gz") ? new GZIPInputStream(raw, 1 << 16) : raw,
-                     StandardCharsets.UTF_8)) {
+             InputStream bytes = file.toString().endsWith(".gz") ? new StreamFiles.CuttableGzip(raw) : raw;
+             Reader in = new InputStreamReader(bytes, StandardCharsets.UTF_8)) {
             char[] buf = new char[1 << 16];
             StringBuilder line = new StringBuilder();
             boolean tooLong = false;
@@ -85,9 +85,8 @@ final class Recordings {
                         }
                     }
                 }
-                if (!line.isEmpty()) cutLine = tooLong || !take(line.toString());
-            } catch (EOFException e) {
-                cut = true;
+                cut = bytes instanceof StreamFiles.CuttableGzip gzip && gzip.cut();
+                if (!line.isEmpty()) cutLine = (tooLong || !take(line.toString())) && !cut;
             } catch (ZipException e) {
                 damaged = true;
             }

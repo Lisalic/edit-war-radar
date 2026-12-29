@@ -96,6 +96,8 @@ public final class LiveEngine implements Radar {
     private final Map<String, Alert> newAlerts = new LinkedHashMap<>();
     private final ArrayDeque<Feed> feed = new ArrayDeque<>();
     private boolean rebuilding;
+    /** While an article's history is being read: whom each revision undid. */
+    private Map<Long, List<RevertEvent>> fromHistory;
     private long nextSnap;
     private long nextPrune;
     private long nextSave;
@@ -420,6 +422,7 @@ public final class LiveEngine implements Radar {
 
     private void onRevert(RevertEvent r) {
         if (r.ts() < clock.getAsLong() - Board.WINDOW_MS) return;
+        if (fromHistory != null) fromHistory.computeIfAbsent(r.revId(), k -> new ArrayList<>()).add(r);
         if (!board.addRevert(r)) return;
         reverts++;
         if (r.ingestMs() > 0) {
@@ -512,7 +515,18 @@ public final class LiveEngine implements Radar {
         settle(clock.getAsLong());
     }
 
-    private void applyHistory(PageRef page, List<RevRow> newestFirst) {
+    private void applyHistory(ApiRequest r, WikiApi.Page answer) {
+        List<RevRow> rows = new ArrayList<>(r.newer);
+        rows.addAll(answer.rows());
+        // A busy article: go on to the start of the window, and a little further to know what its first undos restored.
+        long since = clock.getAsLong() - Board.WINDOW_MS;
+        boolean enough = rows.stream().filter(row -> row.ts() < since).count() >= PageHistory.IDENTITY_RADIUS;
+        if (answer.next() != null && !enough) requests.addHistory(r.older(rows, answer.next()), false);
+        else applyHistory(r.page, rows, true);
+    }
+
+    /** {@code complete}: whether these are all the edits of the last 24 hours. */
+    private void applyHistory(PageRef page, List<RevRow> newestFirst, boolean complete) {
         String key = page.key();
         Awaited awaited = awaiting.remove(key);
         lookedUp.add(key);
@@ -527,11 +541,28 @@ public final class LiveEngine implements Radar {
             else recentRows.add(r);
         }
         runner.keyValueStore(RevertTaggerProcessor.STORE).put(key, before);
-        feedRows(recentRows, since);
+        Map<Long, List<RevertEvent>> found = new HashMap<>();
+        fromHistory = found;
+        try {
+            feedRows(recentRows, since);
+        } finally {
+            fromHistory = null;
+        }
+        if (complete) correct(key, recentRows, found);
         if (awaited != null) for (StreamItem i : awaited.held()) runner.feed(i.receivedMs(), i.json());
         runner.drain();
-        board.setHistoryChecked(key, true);
+        if (complete) board.setHistoryChecked(key, true);
         settle(clock.getAsLong());
+    }
+
+    /** Before the history was known, an undo may have been taken for undoing more people than it did. */
+    private void correct(String key, List<RevRow> rows, Map<Long, List<RevertEvent>> found) {
+        boolean changed = false;
+        for (RevRow r : rows) changed |= board.correct(key, r.revId(), found.getOrDefault(r.revId(), List.of()));
+        if (!changed) return;
+        runner.forgetReverts(key);
+        newAlerts.values().removeIf(a -> key.equals(a.wiki() + "|" + a.pageId()));
+        for (RevertEvent r : board.reverts(key)) runner.restoreRevert(r);
     }
 
     private void feedRows(List<RevRow> oldestFirst, long since) {
@@ -730,8 +761,8 @@ public final class LiveEngine implements Radar {
     private Runnable answer(ApiRequest r) throws Exception {
         switch (r.kind) {
             case HISTORY -> {
-                List<RevRow> rows = api.history(r.wiki, r.domain, r.page.pageId());
-                return () -> applyHistory(r.page, rows);
+                WikiApi.Page answer = api.history(r.wiki, r.domain, r.page.pageId(), r.next);
+                return () -> applyHistory(r, answer);
             }
             case UNDONE_EDITS -> {
                 WikiApi.Page page = api.undoneEdits(r.wiki, r.domain, r.sinceMs, r.next);
@@ -756,7 +787,10 @@ public final class LiveEngine implements Radar {
     /** Wikimedia refuses to answer this one: live without it. */
     private void giveUp(ApiRequest r) {
         switch (r.kind) {
-            case HISTORY -> awaiting.remove(r.page.key());
+            case HISTORY -> {
+                if (r.newer.isEmpty()) awaiting.remove(r.page.key());
+                else applyHistory(r.page, r.newer, false);
+            }
             case UNDONE_EDITS -> wikisOwed.remove(r.wiki);
             case GAP_EDITS, GAP_LATEST -> gaps.done(r.wiki, r.gap);
             case LATEST -> { }

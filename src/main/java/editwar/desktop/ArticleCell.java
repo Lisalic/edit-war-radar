@@ -49,8 +49,10 @@ final class ArticleCell extends ListCell<Object> {
         if (getGraphic() instanceof Region old) old.prefWidthProperty().unbind();
         if (empty || item == null) {
             setGraphic(null);
+            setAccessibleText(null);
             return;
         }
+        setAccessibleText(item instanceof Card c ? c.title() : ((Sections.Heading) item).title());
         Region row = item instanceof Card c ? article(c) : heading((Sections.Heading) item);
         row.prefWidthProperty().bind(widthProperty());
         setGraphic(row);

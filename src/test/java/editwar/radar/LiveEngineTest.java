@@ -45,6 +45,7 @@ class LiveEngineTest {
         final List<RevRow> everyEdit = new java.util.concurrent.CopyOnWriteArrayList<>();
         final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         volatile int historyCalls;
+        volatile java.util.concurrent.CountDownLatch beforeHistory;
 
         private void spend() {
             budget.take();
@@ -70,10 +71,17 @@ class LiveEngineTest {
             for (long id : ids) if (history.containsKey(id)) out.add(history.get(id).get(0));
             return out;
         }
-        @Override public List<RevRow> history(String wiki, String domain, long id) {
+        @Override public Page history(String wiki, String domain, long id, String cont) {
             spend();
             historyCalls++;
-            return history.getOrDefault(id, List.of());
+            try {
+                if (beforeHistory != null) beforeHistory.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            List<RevRow> all = history.getOrDefault(id, List.of());
+            int from = cont == null ? 0 : Integer.parseInt(cont), to = Math.min(all.size(), from + (cont == null ? 50 : 500));
+            return new Page(all.subList(from, to), to < all.size() ? "" + to : null);
         }
     }
 
@@ -329,5 +337,55 @@ class LiveEngineTest {
         await(s -> war(s, 900) && war(s, 903));
         await(s -> s.checked() == s.toCheck());
         assertEquals(2, api.historyCalls - before, "only changed articles need their history again");
+    }
+
+    private RevRow text(long rev, long parent, String by, String sha1, long ts, String... tags) {
+        return new RevRow("enwiki", "en.wikipedia.org", 7, "Page 7", 0, rev, parent, by, false, sha1, ts, "", List.of(tags));
+    }
+
+    @Test
+    void allUndosOfABusyDayAreReadNotOnlyThoseOfTheNewest50Edits() throws Exception {
+        // 200 edits today: Ann undoes somebody else four times in the morning, then come ordinary edits.
+        long t = now - 20 * 3_600_000L;
+        List<RevRow> h = new ArrayList<>();
+        for (int i = 0; i < 20; i++) h.addFirst(row(4, 1_000 + i, 999 + i, "Old " + i, t - 10 * 86_400_000L + i));
+        for (int i = 0; i < 200; i++) {
+            boolean undo = i % 2 == 1 && i < 8;
+            h.addFirst(row(4, 1_020 + i, 1_019 + i, undo ? "Ann" : "Editor " + i, t + i * 60_000L,
+                    undo ? new String[] {"mw-undo", "mw-reverted"} : new String[] {"mw-reverted"}));
+        }
+        api.history.put(4L, h);
+        api.undone.put("enwiki", h.subList(0, 200));
+        start();
+        Board.Card c = await(s -> !s.cards().isEmpty() && s.cards().getFirst().historyChecked()).cards().getFirst();
+        assertEquals(Board.Status.WAR, c.status());
+        assertEquals("Ann", c.userA());
+        assertEquals(4, c.count());
+        assertEquals(2, api.historyCalls);
+    }
+
+    @Test
+    void theFullHistoryTakesBackNamesOfEditorsWhoWereNotUndone() throws Exception {
+        // Ann and Bob undo each other. Dan comes between two returns to the same text, the later of which is only in the history.
+        long t = now - 3 * 3_600_000L;
+        RevRow a = text(70, 69, "Ann", "good", t, "mw-reverted"), dan = text(71, 70, "Dan", "dan", t + 1_000, "mw-reverted"),
+                back = text(72, 71, "Eve", "good", t + 2_000), b1 = text(73, 72, "Bob", "bad", t + 3_000, "mw-reverted"),
+                a1 = text(74, 73, "Ann", "good", t + 4_000, "mw-undo", "mw-reverted"),
+                b2 = text(75, 74, "Bob", "bad", t + 5_000, "mw-undo", "mw-reverted"), a2 = text(76, 75, "Ann", "good", t + 6_000, "mw-undo");
+        api.undone.put("enwiki", List.of(b2, a1, b1, dan, a));
+        java.util.concurrent.CountDownLatch asked = new java.util.concurrent.CountDownLatch(1);
+        api.beforeHistory = asked;
+        api.history.put(7L, List.of(a2, b2, a1, b1, back, dan, a));
+        start();
+        Board.Card first = await(s -> !s.cards().isEmpty() && s.cards().getFirst().acts().size() >= 2).cards().getFirst();
+        assertEquals(List.of("Dan", "Bob"), first.acts().getFirst().reverted(), "from the undone edits alone it looks like both");
+        asked.countDown();
+        Board.Card c = await(s -> s.cards().getFirst().historyChecked()).cards().getFirst();
+        assertEquals(List.of(List.of("Dan"), List.of("Bob"), List.of("Ann"), List.of("Bob")), c.acts().stream().map(Board.Act::reverted).toList());
+        assertEquals(Board.Status.WAR, c.status());
+        assertEquals(1, c.alerts().size());
+        assertEquals(3, c.alerts().getFirst().revertCount());
+        assertEquals(0, engine.snapshot().alertsLive());
+        assertEquals(0L, engine.stats().get("errors"));
     }
 }

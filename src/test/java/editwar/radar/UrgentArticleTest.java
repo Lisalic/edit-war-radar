@@ -42,10 +42,10 @@ class UrgentArticleTest {
             budget.take();
             return List.of();
         }
-        @Override public List<RevRow> history(String wiki, String domain, long id) {
+        @Override public Page history(String wiki, String domain, long id, String cont) {
             budget.take();
             asked.add(id);
-            return history.getOrDefault(id, List.of());
+            return new Page(history.getOrDefault(id, List.of()), null);
         }
     }
 

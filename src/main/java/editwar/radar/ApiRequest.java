@@ -56,13 +56,15 @@ final class ApiRequest {
     /** Where the API said to go on, and how many requests came before. */
     final String next;
     final int depth;
+    /** The newer revisions a {@link Kind#HISTORY} request has already brought. */
+    final List<RevRow> newer;
     final Gap gap;
     /** Once this one is answered, the gap is filled. */
     final boolean lastOfGap;
     int failures;
 
     private ApiRequest(Kind kind, double priority, long createdMs, String wiki, String domain, PageRef page,
-                       List<Long> pageIds, long sinceMs, String next, int depth, Gap gap, boolean lastOfGap) {
+                       List<Long> pageIds, long sinceMs, String next, int depth, List<RevRow> newer, Gap gap, boolean lastOfGap) {
         this.kind = kind;
         this.priority = priority;
         this.createdMs = createdMs;
@@ -73,33 +75,39 @@ final class ApiRequest {
         this.sinceMs = sinceMs;
         this.next = next;
         this.depth = depth;
+        this.newer = newer;
         this.gap = gap;
         this.lastOfGap = lastOfGap;
     }
 
     static ApiRequest history(long now, double priority, PageRef page) {
-        return new ApiRequest(Kind.HISTORY, priority, now, page.wiki(), page.domain(), page, null, 0, null, 0, null, false);
+        return new ApiRequest(Kind.HISTORY, priority, now, page.wiki(), page.domain(), page, null, 0, null, 0, List.of(), null, false);
     }
 
     static ApiRequest undoneEdits(long now, double priority, String wiki, String domain, long sinceMs) {
-        return new ApiRequest(Kind.UNDONE_EDITS, priority, now, wiki, domain, null, null, sinceMs, null, 0, null, false);
+        return new ApiRequest(Kind.UNDONE_EDITS, priority, now, wiki, domain, null, null, sinceMs, null, 0, List.of(), null, false);
     }
 
     static ApiRequest latest(long now, double priority, String wiki, String domain, List<Long> pageIds) {
-        return new ApiRequest(Kind.LATEST, priority, now, wiki, domain, null, pageIds, 0, null, 0, null, false);
+        return new ApiRequest(Kind.LATEST, priority, now, wiki, domain, null, pageIds, 0, null, 0, List.of(), null, false);
     }
 
     static ApiRequest gapEdits(long now, double priority, String wiki, String domain, Gap gap) {
-        return new ApiRequest(Kind.GAP_EDITS, priority, now, wiki, domain, null, null, gap.from, null, 0, gap, true);
+        return new ApiRequest(Kind.GAP_EDITS, priority, now, wiki, domain, null, null, gap.from, null, 0, List.of(), gap, true);
     }
 
     static ApiRequest gapLatest(long now, double priority, String wiki, String domain, List<Long> pageIds, Gap gap, boolean last) {
-        return new ApiRequest(Kind.GAP_LATEST, priority, now, wiki, domain, null, pageIds, 0, null, 0, gap, last);
+        return new ApiRequest(Kind.GAP_LATEST, priority, now, wiki, domain, null, pageIds, 0, null, 0, List.of(), gap, last);
     }
 
     /** The same question, going on where the last answer ended. */
     ApiRequest continued(long now, double newPriority, String from) {
-        return new ApiRequest(kind, newPriority, now, wiki, domain, page, pageIds, sinceMs, from, depth + 1, gap, lastOfGap);
+        return new ApiRequest(kind, newPriority, now, wiki, domain, page, pageIds, sinceMs, from, depth + 1, List.of(), gap, lastOfGap);
+    }
+
+    /** The older revisions of the same article. */
+    ApiRequest older(List<RevRow> soFar, String from) {
+        return new ApiRequest(kind, priority, createdMs, wiki, domain, page, null, 0, from, depth + 1, soFar, null, false);
     }
 
     boolean urgent() { return priority < 0.5; }

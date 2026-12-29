@@ -9,12 +9,15 @@ import editwar.radar.Radar.Snapshot;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.event.Event;
+import javafx.scene.AccessibleAttribute;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextField;
@@ -25,6 +28,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.transform.Transform;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.Duration;
@@ -170,8 +174,29 @@ public class WindowCheck extends EditWarApp {
 
     private Button button(String id) { return (Button) scene.lookup("#" + id); }
 
+    /** The names Windows reads out: JavaFX takes them from the text of a row, and from the label of a field or menu. */
+    private static Object spoken(Node n) {
+        Object label = n.queryAccessibleAttribute(AccessibleAttribute.LABELED_BY);
+        return (label instanceof Node l ? l : n).queryAccessibleAttribute(AccessibleAttribute.TEXT);
+    }
+
+    @SuppressWarnings("unchecked")
+    private ComboBox<String> languages() { return (ComboBox<String>) scene.lookup(".top .combo-box-base"); }
+
+    private String languageShown() {
+        return languages().lookupAll(".list-cell").stream().map(n -> ((ListCell<?>) n).getText()).filter(java.util.Objects::nonNull)
+                .findFirst().orElse("");
+    }
+
     private void script() {
         steps.add(() -> {
+            var free = Screen.getPrimary().getVisualBounds();
+            yes(stage.getY() >= free.getMinY() && stage.getY() + stage.getHeight() <= free.getMaxY() + 1
+                    && stage.getX() >= free.getMinX() && stage.getX() + stage.getWidth() <= free.getMaxX() + 1,
+                    "the window fits the screen: " + stage.getY() + " + " + stage.getHeight() + " in " + free);
+            is("Find an article or editor", spoken(scene.lookup(".top .text-field")), "name of the search field");
+            is("Language", spoken(languages()), "name of the language menu");
+            yes(list().lookupAll(".list-cell").stream().anyMatch(n -> "Маяк на мысе".equals(spoken(n))), "rows have names");
             is("Маяк на мысе", title(), "the war comes first");
             is(320.0, region(".side").getWidth(), "sidebar width");
             is(44.0, region(".top").getHeight(), "toolbar height");
@@ -372,6 +397,45 @@ public class WindowCheck extends EditWarApp {
             shade(0xfafafa, ".canvas", "light again");
         });
         steps.add(() -> screen("11-light-real-window"));
+        steps.add(() -> {
+            is(List.of("All languages", "English", "German", "Japanese", "Russian"), List.copyOf(languages().getItems()), "languages listed");
+            languages().setValue("German");
+        });
+        steps.add(() -> {
+            is("German", languageShown(), "language picked");
+            List<Card> more = new ArrayList<>(day(false));
+            more.add(pair(50, "פריז (סרט)", "he", Board.Status.HEATING, "כותב (א)", "Reader", true,
+                    act(501, 20, "כותב (א)", "ביטול גרסה 44372944 של Reader (שיחה)", "Reader"),
+                    act(502, 10, "Reader", "back (again)", "כותב (א)")));
+            more.add(pair(51, "باريس (فيلم)", "ar", Board.Status.HEATING, "قارئ", "كاتب", true,
+                    act(511, 20, "قارئ", "", "كاتب"), act(512, 9, "كاتب", "", "قارئ")));
+            shot = snapshot(more);
+        });
+        steps.add(() -> languages().show());
+        steps.add(() -> languages().hide());
+        steps.add(() -> {
+            is("German", languageShown(), "still shown after the menu was opened and closed");
+            is(7, languages().getItems().size(), "new languages listed");
+            languages().show();
+        });
+        steps.add(() -> languages().hide());
+        steps.add(() -> {
+            is("German", languageShown(), "and once more, with nothing new");
+            languages().setValue("Hebrew");
+        });
+        steps.add(() -> {
+            list().getSelectionModel().select(1);
+        });
+        steps.add(() -> {
+            picture("12-right-to-left");
+            languages().setValue("Arabic");
+        });
+        steps.add(() -> {
+            list().getSelectionModel().select(1);
+        });
+        steps.add(() -> {
+            picture("13-arabic");
+        });
     }
 
     /** The colour a part of the window is filled with. */

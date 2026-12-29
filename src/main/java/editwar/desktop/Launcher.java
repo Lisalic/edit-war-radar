@@ -22,9 +22,13 @@ public final class Launcher {
     public static void main(String[] args) {
         if (Boolean.getBoolean("editwar.installed")) {
             System.setProperty("javafx.cachedir", AppFolders.cache().resolve("native").toString());
-            if (args.length == 0) logTo(AppFolders.logs().resolve("app.log"));
         }
         Application.launch(EditWarApp.class, args);
+    }
+
+    /** Called once this is known to be the only copy running: a second one must leave the log of the first alone. */
+    static void startLog() {
+        if (Boolean.getBoolean("editwar.installed")) logTo(AppFolders.logs().resolve("app.log"));
     }
 
     private static void logTo(Path file) {

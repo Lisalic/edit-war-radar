@@ -21,6 +21,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -105,6 +106,7 @@ final class Toolbar extends HBox {
 
     private Node searchBox() {
         search.setPromptText("Find an article or editor");
+        Ui.name(search, search.getPromptText());
         HBox.setHgrow(search, Priority.ALWAYS);
         Label hint = Ui.keepWidth(Ui.label(AppFolders.MAC ? "⌘K" : "Ctrl K", "hint"));
         hint.setMouseTransparent(true);
@@ -125,6 +127,7 @@ final class Toolbar extends HBox {
 
     private Node languageBox() {
         Tint.on(language, Tint.Role.CONTROL);
+        Ui.name(language, "Language");
         language.valueProperty().addListener((o, was, is) -> fitLanguage());
         fillLanguages();
         language.setOnShowing(e -> fillLanguages());
@@ -143,9 +146,13 @@ final class Toolbar extends HBox {
             picked = Words.language(settings.language + ".wikipedia.org");
             codes.put(picked, settings.language);
         }
+        List<String> names = new ArrayList<>(List.of(ALL_LANGUAGES));
+        names.addAll(codes.keySet());
         filling = true;
-        language.getItems().setAll(ALL_LANGUAGES);
-        language.getItems().addAll(codes.keySet());
+        if (!names.equals(language.getItems())) {
+            language.getItems().setAll(names);
+            language.setValue(null);        // the box forgets its text with the old items, and shows it only for a new value
+        }
         language.setValue(picked);
         filling = false;
     }

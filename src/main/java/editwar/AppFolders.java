@@ -5,7 +5,8 @@ import java.nio.file.Path;
 /** Where the installed desktop app keeps its files, by the custom of each system. */
 public final class AppFolders {
     public static final boolean MAC = System.getProperty("os.name", "").startsWith("Mac");
-    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+    public static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+    public static final boolean LINUX = System.getProperty("os.name", "").startsWith("Linux");
     private static final String NAME = "Edit-War Radar", UNIX_NAME = "edit-war-radar";
 
     private AppFolders() {}

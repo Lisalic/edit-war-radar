@@ -52,6 +52,30 @@ public final class StreamFiles {
         return new Reader(files);
     }
 
+    /**
+     * A gzip file whose end may be missing: what comes before the cut is read as an ordinary, shorter file. Passed on
+     * as an error, the cut would take the text just unpacked with it, up to a whole buffer.
+     */
+    public static final class CuttableGzip extends GZIPInputStream {
+        private boolean cut;
+
+        public CuttableGzip(InputStream in) throws IOException { super(in, BUFFER); }
+
+        /** Whether the end was found to be missing. */
+        public boolean cut() { return cut; }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (cut) return -1;
+            try {
+                return super.read(b, off, len);
+            } catch (EOFException e) {
+                cut = true;
+                return -1;
+            }
+        }
+    }
+
     /** Appends to a recording, as another gzip member if the name ends in .gz. */
     public static BufferedWriter writer(Path f) throws IOException {
         Files.createDirectories(f.toAbsolutePath().getParent());
@@ -85,7 +109,7 @@ public final class StreamFiles {
         public boolean hasNext() {
             try {
                 while (next == null && !closed && (current != null || openNextFile())) {
-                    String line = readLine();
+                    String line = current.readLine();
                     if (line == null) closeCurrent();
                     else next = parse(line);
                 }
@@ -107,17 +131,9 @@ public final class StreamFiles {
             if (!files.hasNext()) return false;
             Path f = files.next();
             InputStream in = Files.newInputStream(f);
-            if (f.toString().endsWith(".gz")) in = new GZIPInputStream(in, BUFFER);
+            if (f.toString().endsWith(".gz")) in = new CuttableGzip(in);
             current = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), BUFFER);
             return true;
-        }
-
-        private String readLine() throws IOException {
-            try {
-                return current.readLine();
-            } catch (EOFException e) {
-                return null;            // the cut-off end of a gzip file that is still being written
-            }
         }
 
         private void closeCurrent() throws IOException {

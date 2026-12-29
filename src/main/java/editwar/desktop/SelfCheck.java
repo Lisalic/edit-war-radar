@@ -1,5 +1,6 @@
 package editwar.desktop;
 
+import editwar.AppFolders;
 import editwar.model.Alert;
 import editwar.radar.Board.Status;
 import editwar.radar.Radar.Link;
@@ -118,6 +119,7 @@ abstract sealed class SelfCheck {
                 }
                 default -> {
                     save("dark.png");
+                    if (AppFolders.WINDOWS && !app.titleBarPainted()) throw new IllegalStateException("title bar not dark");
                     return "dir=" + dir;
                 }
             }

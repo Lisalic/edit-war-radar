@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** Every undo as a tick on a time axis: one side above the line, the other below, everybody else across it. */
 final class UndoChart extends Pane {
@@ -103,7 +104,8 @@ final class UndoChart extends Pane {
             if (lines.getChildren().size() == 6) continue;
             Label time = new Label(HMS.format(Instant.ofEpochMilli(m.act.ts())));
             time.getStyleClass().add("mono");
-            lines.getChildren().add(new HBox(8, time, new Label(m.act.reverter() + " undid " + String.join(", ", m.act.reverted()))));
+            lines.getChildren().add(new HBox(8, time, Ui.label(Words.leftToRight(Words.directed(m.act.reverter()) + " undid "
+                    + m.act.reverted().stream().map(Words::directed).collect(Collectors.joining(", "))))));
         }
         tip.setGraphic(lines);
         Bounds b = localToScreen(getBoundsInLocal());

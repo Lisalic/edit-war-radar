@@ -278,7 +278,7 @@ final class DaySim {
             return out;
         }
 
-        @Override public List<RevRow> history(String wiki, String domain, long id) {
+        @Override public Page history(String wiki, String domain, long id, String cont) {
             spend();
             long t = now.getAsLong();
             List<RevRow> out = revisions(wiki, id, t, 50);
@@ -292,7 +292,7 @@ final class DaySim {
                             "earlier edit", List.of()));
                 }
             }
-            return out;
+            return new Page(out, null);
         }
     }
 

@@ -11,12 +11,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Locale;
 
 /** Saves the list to a file the user has already picked, and says in words how that went. No JavaFX. */
 final class ListExport {
     record Outcome(boolean ok, String message) {}
 
     private ListExport() {}
+
+    /** The file picked, as a .csv file even if the name was typed without that. */
+    static Path named(Path picked) {
+        String name = picked.getFileName().toString();
+        return name.toLowerCase(Locale.ROOT).endsWith(".csv") ? picked : picked.resolveSibling(name + ".csv");
+    }
 
     static Outcome save(Path file, List<Alert> alerts, DetectorConfig cfg, String source) {
         String name = "“" + file.getFileName() + "”";

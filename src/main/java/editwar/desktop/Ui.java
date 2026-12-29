@@ -1,7 +1,9 @@
 package editwar.desktop;
 
+import editwar.AppFolders;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.layout.HBox;
@@ -16,9 +18,18 @@ final class Ui {
     private Ui() {}
 
     static Label label(String text, String... classes) {
-        Label l = new Label(text);
+        Label l = new Label(Words.directed(text));
         l.getStyleClass().addAll(classes);
+        oneFont(l, text);
         return l;
+    }
+
+    /**
+     * On Linux JavaFX 21 puts the parts of a Hebrew or Arabic text in the wrong order wherever the font changes, as it
+     * would at a bracket. There such a text gets a font that has all of its letters and marks.
+     */
+    static void oneFont(Node n, String text) {
+        if (AppFolders.LINUX && Words.hasRightToLeft(text)) n.setStyle("-fx-font-family:\"Radar Hebrew Arabic\"");
     }
 
     /** A label over as many lines as its text needs. */
@@ -83,6 +94,13 @@ final class Ui {
     static <T extends Region> T keepWidth(T r) {
         r.setMinWidth(Region.USE_PREF_SIZE);
         return r;
+    }
+
+    /** What screen readers call a field or menu; its accessible text would stand for what is in it. The label is never shown. */
+    static void name(Control c, String name) {
+        Label l = new Label(name);
+        l.setAccessibleText(name);      // it has no skin to answer with its text
+        l.setLabelFor(c);
     }
 
     static void show(Node n, boolean on) {
